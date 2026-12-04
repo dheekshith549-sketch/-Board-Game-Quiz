@@ -1,1 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRYPTO & MONEY SPEED QUIZ</title>
+  <style>
+    * { box-sizing: border-box; font-family: monospace, sans-serif; }
+    body {
+      margin: 0; padding: 16px; min-height: 100vh;
+      background: #070b14; color: #e8f1ff;
+      display: flex; justify-content: center; align-items: flex-start;
+    }
+    .app {
+      width: 100%; max-width: 560px;
+      background: #0e1628; border: 1px solid #00f0ff44;
+      border-radius: 16px; padding: 20px;
+    }
+    .tag { text-align: center; font-size: 11px; letter-spacing: 2px; color: #00f0ff; }
+    h1 { text-align: center; font-size: 21px; margin: 6px 0; color: #ffb800; }
+    .sub { text-align: center; font-size: 12px; color: #8ca0c4; margin-bottom: 16px; }
+    .hidden { display: none !important; }
+    button {
+      width: 100%; padding: 13px; border-radius: 10px; border: 1px solid #00f0ff66;
+      background: #0095ff; color: #04101c; font-size: 15px; font-weight: 800;
+      cursor: pointer; margin-top: 10px;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; background: #1c2842; color: #8ca0c4; }
+    button.alt { background: #131f38; color: #ffb800; border-color: #ffb80066; }
+    .box {
+      background: #131f38; border: 1px dashed #00f0ff55;
+      border-radius: 12px; padding: 14px; margin-bottom: 12px;
+    }
+    .pill {
+      display: inline-block; background: #070b14; border: 1px solid #00f0ff44;
+      padding: 5px 10px; border-radius: 20px; margin: 4px 4px 0 0; font-size: 12px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+    .pcard {
+      background: #131f38; border: 1px solid #ffffff1a;
+      border-radius: 10px; padding: 9px; text-align: center; font-size: 13px;
+    }
+    .pcard.active { border-color: #ffb800; background: #ffb80018; }
+    .pos { color: #00f0ff; font-weight: 800; margin-top: 3px; }
+    .tbar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #131f38; border: 1px solid #00f0ff33;
+      padding: 10px 12px; border-radius: 10px; font-weight: 700; margin-bottom: 12px;
+    }
+    .badge { background: #ffb80022; color: #ffb800; border: 1px solid #ffb80066; padding: 3px 9px; border-radius: 20px; font-size: 12px; }
+    .qtext { font-size: 16px; font-weight: 700; line-height: 1.4; margin-bottom: 12px; }
+    .opt { background: #131f38; color: #e8f1ff; border: 1px solid #00f0ff33; text-align: left; font-weight: 600; }
+    .res { background: #131f38; border: 1px solid #00f0ff55; border-radius: 12px; padding: 16px; text-align: center; margin-top: 12px; }
+    .big { font-size: 26px; font-weight: 800; color: #ffb800; margin: 8px 0; }
+    .rules { margin-top: 14px; background: #070b14; border-radius: 10px; padding: 10px; font-size: 12px; color: #8ca0c4; line-height: 1.5; }
+    .rules b { color: #00f0ff; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="tag">BLOCK 01 // DIGITAL MONEY NODE</div>
+  <h1>CRYPTO & MONEY SPEED QUIZ</h1>
+  <div class="sub">Barter → Coins → Cash → UPI → Bitcoin · 2–6 Players</div>
+
+  <div id="lobbyView">
+    <div class="box">
+      <div id="lobbyStatus" style="font-weight:700; font-size:13px; color:#00f0ff;">
+        Ready! Connecting online room...
+      </div>
+      <div id="playerPills" style="margin-top:6px;"></div>
+    </div>
+
+    <button id="startGameBtn" disabled>Launch Round (Need 2+ Players)</button>
+    <button id="localBtn" class="alt">Play on This Device (2–6 Players)</button>
+
+    <div class="rules">
+      <strong>SPEED REWARDS:</strong><br>
+      ⚡ <b>≤ 5s</b> = +10 Spaces &nbsp;|&nbsp; ⏱️ <b>5–10s</b> = +8 Spaces<br>
+      🐢 <b>10–15s</b> = +4 Spaces &nbsp;|&nbsp; 🕰️ <b>&gt; 15s</b> = +3 Spaces
+    </div>
+  </div>
+
+  <div id="gameView" class="hidden">
+    <div class="grid" id="scoreboard"></div>
+    <div id="turnBanner" style="text-align:center; font-weight:800; color:#ffb800; margin-bottom:10px;"></div>
+
+    <div id="questionArea">
+      <div class="tbar">
+        <span>⏱️ <span id="timerVal">0.0</span>s</span>
+        <span class="badge" id="potentialBadge">Reward: +10 Spaces</span>
+      </div>
+      <div class="qtext" id="qText"></div>
+      <div id="optionsList"></div>
+    </div>
+
+    <div id="feedbackArea" class="res hidden">
+      <div id="feedbackTitle" style="font-weight:700;"></div>
+      <div class="big" id="movesEarned"></div>
+      <div id="feedbackSub" style="font-size:13px; color:#8ca0c4;"></div>
+      <button id="nextTurnBtn" class="hidden">Next Player Turn →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+var MIN_PLAYERS = 2;
+var MAX_PLAYERS = 6;
+var QUESTIONS = [
+ const QUESTIONS = [
+  { q: "What flaw made pure Barter slow for everyday trade?", opts: ["Coins weighed too much", "Double coincidence of wants", "No QR scanners", "Bank server lag"], a: 1 },
+  { q: "Which items acted as early commodity money in barter economies?", opts: ["Hardware wallets", "Credit cards", "Grain, livestock & shells", "Smart contracts"], a: 2 },
+  { q: "Why did people adopt stamped metal coins after barter?", opts: ["Free electricity", "No need for trust", "Instant UPI settlement", "Durable, portable & divisible"], a: 3 },
+  { q: "What gave commodity coins like gold and silver their value?", opts: ["App notifications", "Intrinsic metal value", "PIN codes", "Mining difficulty"], a: 1 },
+  { q: "Why did paper notes emerge alongside metal coins?", opts: ["Metals stopped shining", "Lighter for larger amounts", "Ban on all coins", "Built-in calculators"], a: 1 },
+  { q: "What is a key function of commercial banks in monetary history?", opts: ["Growing barter crops", "Printing QR stickers", "Safekeeping, clearing & credit", "Replacing all math"], a: 2 },
+  { q: "How does a debit card move money compared to cash?", opts: ["Creates free tokens", "Needs zero network ever", "Draws from linked bank balance", "Works like a barter sack"], a: 2 },
+  { q: "In India, what does UPI stand for?", opts: ["Universal Paper Index", "United Price Initiative", "Unique Payment ID", "Unified Payments Interface"], a: 3 },
+  { q: "What makes Bitcoin different from central-bank-issued currency?", opts: ["Decentralized peer-to-peer network", "Printed as physical rupees", "Backed by grain sacks", "Controlled by one shop"], a: 0 },
+  { q: "What data structure links verified blocks of crypto transactions?", opts: ["Paper passbook", "Blockchain", "Barter ledger", "Zip file"], a: 1 },
+  { q: "What happens when a transaction is confirmed on a public blockchain?", opts: ["Erased after 5 seconds", "Stored only on one receipt", "Recorded on distributed nodes", "Converted into pebbles"], a: 2 },
+  { q: "Which trade-off happens when two people barter directly?", opts: ["Interest rates double", "QR codes expire", "ATMs lock automatically", "Both must want what the other offers"], a: 3 },
+  { q: "What is 'fiat money'?", opts: ["Coins made of pure diamond", "Currency backed by government decree", "Offline game tokens", "Prepaid metro cards"], a: 1 },
+  { q: "What did early banks issue in exchange for deposited gold?", opts: ["Mining rigs", "NFC rings", "Receipt notes that circulated as cash", "Barter vouchers"], a: 2 },
+  { q: "What is a 'ledger' in accounting and finance?", opts: ["A record of transactions and balances", "A type of metal coin", "A smartphone screen", "A crypto mining fan"], a: 0 },
+  { q: "How do credit cards differ from debit cards?", opts: ["Debit charges interest daily", "Credit extends a short-term loan", "Credit only works in barter", "Debit has no account link"], a: 1 },
+  { q: "What enables instant bank-to-bank transfers on UPI?", opts: ["Mailing paper cheques", "Shipping metal bars", "Real-time interbank payment rails", "Manual toll booths"], a: 2 },
+  { q: "What is a 'VPA' or UPI ID like name@bank used for?", opts: ["Mining new coins", "Printing physical notes", "Resetting phone screen locks", "Routing payments without sharing full bank details"], a: 3 },
+  { q: "What is a 'public address' in cryptocurrency?", opts: ["A shareable identifier to receive funds", "Your home street address", "A secret password to delete coins", "A physical bank branch"], a: 0 },
+  { q: "What is a 'private key' in crypto?", opts: ["A public QR sticker", "Secret cryptographic credential that signs transfers", "A bank teller's badge", "A coin's serial year"], a: 1 },
+  { q: "Why should a crypto private key never be shared publicly?", opts: ["It slows down Wi-Fi", "It turns coins into paper", "Anyone with it can move your funds", "It cancels your bank card"], a: 2 },
+  { q: "What is a 'hot wallet'?", opts: ["A wallet stored in a freezer", "A leather cash pocket", "A clay piggy bank", "A crypto wallet connected to the internet"], a: 3 },
+  { q: "What is a 'cold wallet'?", opts: ["An offline crypto storage device or method", "A chilled drink cooler", "A public chat room", "A prepaid SIM card"], a: 0 },
+  { q: "What is Bitcoin's maximum supply cap?", opts: ["1 billion BTC", "21 million BTC", "Unlimited forever", "100,000 BTC"], a: 1 },
+  { q: "What is 'block reward halving' in Bitcoin?", opts: ["Splitting coins in half physically", "Periodic cut in new block issuance", "Doubling ATM fees every week", "Resetting all balances to zero"], a: 1 },
+  { q: "What does 'peer-to-peer' (P2P) mean in digital networks?", opts: ["Only banks can send messages", "All data goes through one cable", "Participants interact directly without a central middleman", "Only one user can read blocks"], a: 2 },
+  { q: "What is a 'node' on a blockchain network?", opts: ["A computer running network software & verifying data", "A metal coin edge", "A paper receipt", "A barcode scanner"], a: 0 },
+  { q: "What is 'Proof of Work'?", opts: ["Printing paper receipts at checkout", "Consensus using computational effort to propose blocks", "Checking ID at a bank counter", "Counting physical coins by hand"], a: 1 },
+  { q: "What is 'Proof of Stake'?", opts: ["Trading grain for tools", "Swiping a magnetic strip", "Consensus where validators lock up staked tokens", "Mailing cash in envelopes"], a: 2 },
+  { q: "What is a 'smart contract' on programmable blockchains?", opts: ["A paper rental agreement", "A silver coin mold", "A PIN reset slip", "Self-executing code that runs when conditions are met"], a: 3 },
+  { q: "What is a 'stablecoin' designed to do?", opts: ["Peg its value closely to a reference asset like USD", "Change price 100x every second", "Only work without electricity", "Replace all keyboards"], a: 0 },
+  { q: "Why is 'divisibility' a useful property of money?", opts: ["Makes coins melt in sunlight", "Allows making exact change for small & large items", "Hides transaction history", "Stops people from saving"], a: 1 },
+  { q: "Why is 'portability' important for money?", opts: ["Makes coins weigh 50 kg each", "Requires a truck for one rupee", "Easy to carry and transfer across distances", "Locks money inside one room"], a: 2 },
+  { q: "Why is 'fungibility' important for currency?", opts: ["Every coin has a different worth", "Old notes lose all value instantly", "Only first-minted coins work", "Each identical unit is interchangeable in value"], a: 3 },
+  { q: "What is 'inflation' in simple terms?", opts: ["General rise in prices reducing purchasing power", "A sudden drop in all prices", "A QR code scanning error", "A type of crypto chart"], a: 0 },
+  { q: "What is a 'CBDC'?", opts: ["Crypto Barter Debit Card", "Central Bank Digital Currency", "Coin Base Data Center", "Cash Box Deposit Code"], a: 1 },
+  { q: "What does a QR code in digital payments typically encode?", opts: ["A full bank vault map", "Unlimited free balance", "Payment destination and transaction details", "A physical coin weight"], a: 2 },
+  { q: "What is 'contactless payment' (like NFC tap-to-pay)?", opts: ["Sending gold by post", "Writing a paper IOU", "Trading cattle at a market", "Short-range wireless payment without physical swipe"], a: 3 },
+  { q: "What is a 'transaction fee' (or gas fee) on a network?", opts: ["Fee paid to process and include a transaction", "Tax on owning a backpack", "Cost of printing a QR poster", "Penalty for answering fast"], a: 0 },
+  { q: "What is 'immutability' on a blockchain?", opts: ["Data deletes every midnight", "Past confirmed records are very hard to alter", "Anyone can edit old blocks freely", "Balances reset every hour"], a: 1 },
+  { q: "What is a 'genesis block'?", opts: ["The last block before shutdown", "A paper banknote", "The very first block in a blockchain", "A debit card chip"], a: 2 },
+  { q: "What is a 'hash' in cryptography?", opts: ["A type of metal alloy", "A bank routing number", "A physical coin stamp", "Fixed-size digital fingerprint from input data"], a: 3 },
+  { q: "What happens if even one character of input to a hash changes?", opts: ["The resulting hash output changes completely", "The hash stays identical", "The computer turns off", "The QR code turns red"], a: 0 },
+  { q: "What is 'two-factor authentication' (2FA)?", opts: ["Using the same password twice", "Two separate verification steps to access an account", "Paying with two coins", "Scanning two QR codes at once"], a: 1 },
+  { q: "What is 'phishing' in digital security?", opts: ["Mining crypto with solar panels", "Fake messages or sites tricking users into sharing secrets", "Minting commemorative coins", "Balancing a savings ledger"], a: 1 },
+  { q: "What is 'remittance'?", opts: ["A type of barter crop", "A hardware wallet cable", "Money sent by someone in one place to another", "A coin-counting machine"], a: 2 },
+  { q: "What is 'escrow' in a transaction?", opts: ["A discount coupon", "A type of blockchain fork", "A lost private key", "Funds held safely by a neutral party until terms are met"], a: 3 },
+  { q: "Why was commodity money often hard to standardize in barter?", opts: ["Goods vary in quality, size & perishability", "Grain never spoils", "Every apple weighs the same", "Barter had instant receipts"], a: 0 },
+  { q: "What is a 'token' in digital assets?", opts: ["A plastic arcade coin only", "A digital unit representing value or utility on a network", "A paper cheque book", "A bank branch key"], a: 1 },
+  { q: "How do digital receipts and ledgers help modern commerce?", opts: ["Replace the need to count", "Make goods free automatically", "Provide verifiable records of who paid whom", "Stop all internet traffic"], a: 2 }
+];
+
+function el(id) { return document.getElementById(id); }
+
+var peer = null, mySlot = 1, passAndPlay = false, peersMap = {};
+var state = { started: false, playerCount: 1, positions: [0], turn: 1, qIndex: 0 };
+var startTime = 0, timerInterval = null;
+
+function getSpaces(sec) {
+  if (sec <= 5) return 10;
+  if (sec <= 10) return 8;
+  if (sec <= 15) return 4;
+  return 3;
+}
+
+function getPrefix() {
+  var raw = (location.hostname + location.pathname).replace(/[^a-zA-Z0-9]/g, "");
+  return "cq26-" + (raw.slice(-10) || "board");
+}
+
+function slotId(s) { return getPrefix() + "-p" + s; }
+
+function sendAll(msg) {
+  for (var k in peersMap) {
+    if (peersMap[k] && peersMap[k].open) peersMap[k].send(msg);
+  }
+}
+
+function updateLobby() {
+  var box = el("playerPills");
+  box.innerHTML = "";
+  for (var i = 1; i <= state.playerCount; i++) {
+    var sp = document.createElement("span");
+    sp.className = "pill";
+    sp.textContent = "PLAYER " + i + (i === mySlot ? " (YOU)" : "");
+    box.appendChild(sp);
+  }
+  var btn = el("startGameBtn");
+  if (state.playerCount >= MIN_PLAYERS) {
+    btn.disabled = false;
+    btn.textContent = "Launch Round (" + state.playerCount + " Players)";
+  } else {
+    btn.disabled = true;
+    btn.textContent = "Launch Round (Need 2+ Players)";
+  }
+}
+
+function onMsg(msg) {
+  if (msg.type === "JOIN") {
+    var n = Math.max(state.playerCount, msg.slot);
+    state.playerCount = n;
+    while (state.positions.length < n) state.positions.push(0);
+    updateLobby();
+  } else if (msg.type === "STATE") {
+    state = msg.state;
+    updateLobby();
+    if (state.started) { enterGame(); renderTurn(); }
+  } else if (msg.type === "RESULT") {
+    state = msg.state;
+    showResult(msg.correct, msg.elapsed, msg.spaces, msg.who);
+  }
+}
+
+function wireConn(conn, rSlot) {
+  peersMap[rSlot] = conn;
+  conn.on("open", function() {
+    conn.send({ type: "JOIN", slot: mySlot });
+    if (state.started) conn.send({ type: "STATE", state: state });
+  });
+  conn.on("data", onMsg);
+}
+
+function claimSlot(slot) {
+  if (slot > MAX_PLAYERS) {
+    el("lobbyStatus").textContent = "Room full (6 players max).";
+    return;
+  }
+  peer = new Peer(slotId(slot));
+  peer.on("open", function() {
+    mySlot = slot;
+    state.playerCount = Math.max(state.playerCount, slot);
+    while (state.positions.length < state.playerCount) state.positions.push(0);
+    el("lobbyStatus").innerHTML = "Online as <b>Player " + mySlot + "</b> · Share QR for up to 6 players";
+    updateLobby();
+    for (var s = 1; s < slot; s++) wireConn(peer.connect(slotId(s)), s);
+  });
+  peer.on("connection", function(conn) {
+    var inc = parseInt((conn.peer || "").split("-p").pop(), 10) || (state.playerCount + 1);
+    if (state.playerCount < MAX_PLAYERS) {
+      state.playerCount = Math.max(state.playerCount, inc);
+      while (state.positions.length < state.playerCount) state.positions.push(0);
+    }
+    wireConn(conn, inc);
+    updateLobby();
+  });
+  peer.on("error", function(err) {
+    if (err && err.type === "unavailable-id") claimSlot(slot + 1);
+    else el("lobbyStatus").textContent = "Online sync blocked — use Local button below.";
+  });
+}
+
+el("startGameBtn").onclick = function() {
+  if (state.playerCount < MIN_PLAYERS) return;
+  state.started = true; state.turn = 1; state.qIndex = 0;
+  state.positions = [];
+  for (var i = 0; i < state.playerCount; i++) state.positions.push(0);
+  sendAll({ type: "STATE", state: state });
+  enterGame(); renderTurn();
+};
+
+el("localBtn").onclick = function() {
+  var c = parseInt(prompt("Number of players (2 to 6)?", "2"), 10);
+  var safe = Math.min(6, Math.max(2, isNaN(c) ? 2 : c));
+  passAndPlay = true;
+  state = { started: true, playerCount: safe, positions: [], turn: 1, qIndex: 0 };
+  for (var i = 0; i < safe; i++) state.positions.push(0);
+  enterGame(); renderTurn();
+};
+
+function enterGame() {
+  el("lobbyView").classList.add("hidden");
+  el("gameView").classList.remove("hidden");
+}
+
+function renderBoard() {
+  var sb = el("scoreboard");
+  sb.innerHTML = "";
+  for (var i = 1; i <= state.playerCount; i++) {
+    var d = document.createElement("div");
+    d.className = "pcard" + (state.turn === i ? " active" : "");
+    d.innerHTML = "<div><b>PLAYER " + i + "</b></div><div class='pos'>SPACE " + (state.positions[i - 1] || 0) + "</div>";
+    sb.appendChild(d);
+  }
+}
+
+function renderTurn() {
+  clearInterval(timerInterval);
+  renderBoard();
+  el("feedbackArea").classList.add("hidden");
+  var actor = passAndPlay ? state.turn : mySlot;
+  var mine = passAndPlay || (state.turn === mySlot);
+
+  el("turnBanner").textContent = mine
+    ? "⚡ PLAYER " + state.turn + " TURN — ANSWER FAST"
+    : "⏳ WAITING FOR PLAYER " + state.turn + "...";
+
+  if (!mine) { el("questionArea").classList.add("hidden"); return; }
+
+  el("questionArea").classList.remove("hidden");
+  var item = QUESTIONS[state.qIndex % QUESTIONS.length];
+  el("qText").textContent = "[#" + (state.qIndex + 1) + "] " + item.q;
+  var list = el("optionsList");
+  list.innerHTML = "";
+
+  item.opts.forEach(function(opt, idx) {
+    var b = document.createElement("button");
+    b.className = "opt";
+    b.textContent = opt;
+    b.onclick = function() { submitAns(idx === item.a, actor); };
+    list.appendChild(b);
+  });
+
+  startTime = Date.now();
+  timerInterval = setInterval(function() {
+    var sec = (Date.now() - startTime) / 1000;
+    el("timerVal").textContent = sec.toFixed(1);
+    el("potentialBadge").textContent = "Reward: +" + getSpaces(sec) + " Spaces";
+  }, 100);
+}
+
+function submitAns(correct, actor) {
+  clearInterval(timerInterval);
+  var sec = (Date.now() - startTime) / 1000;
+  var sp = correct ? getSpaces(sec) : 0;
+  state.positions[actor - 1] = (state.positions[actor - 1] || 0) + sp;
+  sendAll({ type: "RESULT", state: state, correct: correct, elapsed: sec, spaces: sp, who: actor });
+  showResult(correct, sec, sp, actor);
+}
+
+function showResult(correct, sec, sp, who) {
+  el("questionArea").classList.add("hidden");
+  el("feedbackArea").classList.remove("hidden");
+  renderBoard();
+
+  if (correct) {
+    el("feedbackTitle").textContent = "✅ VERIFIED — Player " + who + " (" + sec.toFixed(1) + "s)";
+    el("feedbackTitle").style.color = "#00e676";
+    el("movesEarned").textContent = "+" + sp + " SPACES";
+    el("feedbackSub").textContent = "Move Player " + who + " to Space #" + state.positions[who - 1];
+  } else {
+    el("feedbackTitle").textContent = "❌ WRONG — Player " + who + " (" + sec.toFixed(1) + "s)";
+    el("feedbackTitle").style.color = "#ff3d57";
+    el("movesEarned").textContent = "+0 SPACES";
+    el("feedbackSub").textContent = "Stay on Space #" + state.positions[who - 1];
+  }
+
+  if (passAndPlay || who === mySlot) {
+    el("nextTurnBtn").classList.remove("hidden");
+    el("nextTurnBtn").onclick = function() {
+      state.turn = (state.turn % state.playerCount) + 1;
+      state.qIndex += 1;
+      sendAll({ type: "STATE", state: state });
+      renderTurn();
+    };
+  } else {
+    el("nextTurnBtn").classList.add("hidden");
+  }
+}
+
+// Load PeerJS safely without blocking page paint
+var s = document.createElement("script");
+s.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
+s.onload = function() { claimSlot(1); };
+s.onerror = function() { el("lobbyStatus").textContent = "Offline mode — tap Play on This Device below."; };
+document.body.appendChild(s);
+</script>
+</body>
+</html>
 
