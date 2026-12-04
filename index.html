@@ -237,4 +237,174 @@ function onMsg(msg) {
   if (msg.type === "JOIN") {
     var n = Math.max(state.playerCount, msg.slot);
     state.playerCount = n;
-    while (state.positions
+    while (state.positions.length < n) state.positions.push(0);
+    updateLobby();
+  } else if (msg.type === "STATE") {
+    state = msg.state;
+    updateLobby();
+    if (state.started) { enterGame(); renderTurn(); }
+  } else if (msg.type === "RESULT") {
+    state = msg.state;
+    showResult(msg.correct, msg.elapsed, msg.spaces, msg.who);
+  }
+}
+
+function wireConn(conn, rSlot) {
+  peersMap[rSlot] = conn;
+  conn.on("open", function() {
+    conn.send({ type: "JOIN", slot: mySlot });
+    if (state.started) conn.send({ type: "STATE", state: state });
+  });
+  conn.on("data", onMsg);
+}
+
+function claimSlot(slot) {
+  if (slot > MAX_PLAYERS || typeof Peer === "undefined") return;
+  try {
+    peer = new Peer(slotId(slot));
+    peer.on("open", function() {
+      mySlot = slot;
+      state.playerCount = Math.max(state.playerCount, slot);
+      while (state.positions.length < state.playerCount) state.positions.push(0);
+      el("lobbyStatus").innerHTML = "Online as <b>Player " + mySlot + "</b> · Share QR for up to 6 players";
+      updateLobby();
+      for (var s = 1; s < slot; s++) wireConn(peer.connect(slotId(s)), s);
+    });
+    peer.on("connection", function(conn) {
+      var inc = parseInt((conn.peer || "").split("-p").pop(), 10) || (state.playerCount + 1);
+      if (state.playerCount < MAX_PLAYERS) {
+        state.playerCount = Math.max(state.playerCount, inc);
+        while (state.positions.length < state.playerCount) state.positions.push(0);
+      }
+      wireConn(conn, inc);
+      updateLobby();
+    });
+    peer.on("error", function(err) {
+      if (err && err.type === "unavailable-id") claimSlot(slot + 1);
+      else el("lobbyStatus").textContent = "Online sync blocked — tap Play on This Device below.";
+    });
+  } catch (e) {}
+}
+
+function startLocal(count) {
+  var safe = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, count));
+  passAndPlay = true;
+  state = { started: true, playerCount: safe, positions: [], turn: 1, qIndex: 0, deck: buildDeck() };
+  for (var i = 0; i < safe; i++) state.positions.push(0);
+  enterGame();
+  renderTurn();
+}
+
+el("localBtn").onclick = function() {
+  el("localPicker").classList.toggle("hidden");
+};
+
+el("startGameBtn").onclick = function() {
+  if (state.playerCount < MIN_PLAYERS) return;
+  state.started = true; state.turn = 1; state.qIndex = 0; state.deck = buildDeck();
+  state.positions = [];
+  for (var i = 0; i < state.playerCount; i++) state.positions.push(0);
+  sendAll({ type: "STATE", state: state });
+  enterGame(); renderTurn();
+};
+
+function enterGame() {
+  el("lobbyView").classList.add("hidden");
+  el("gameView").classList.remove("hidden");
+}
+
+function renderBoard() {
+  var sb = el("scoreboard");
+  sb.innerHTML = "";
+  for (var i = 1; i <= state.playerCount; i++) {
+    var d = document.createElement("div");
+    d.className = "pcard" + (state.turn === i ? " active" : "");
+    d.innerHTML = "<div><b>PLAYER " + i + "</b></div><div class='pos'>SPACE " + (state.positions[i - 1] || 0) + "</div>";
+    sb.appendChild(d);
+  }
+}
+
+function renderTurn() {
+  clearInterval(timerInterval);
+  renderBoard();
+  el("feedbackArea").classList.add("hidden");
+  var actor = passAndPlay ? state.turn : mySlot;
+  var mine = passAndPlay || (state.turn === mySlot);
+
+  el("turnBanner").textContent = mine
+    ? "⚡ PLAYER " + state.turn + " TURN — ANSWER FAST"
+    : "⏳ WAITING FOR PLAYER " + state.turn + "...";
+
+  if (!mine) { el("questionArea").classList.add("hidden"); return; }
+
+  el("questionArea").classList.remove("hidden");
+  var item = getQuestion();
+  var qNum = (state.qIndex % QUESTIONS.length) + 1;
+  el("qText").textContent = "[#" + qNum + "/50] " + item.q;
+  var list = el("optionsList");
+  list.innerHTML = "";
+
+  item.opts.forEach(function(opt, idx) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "opt";
+    b.textContent = opt;
+    b.onclick = function() { submitAns(idx === item.a, actor); };
+    list.appendChild(b);
+  });
+
+  startTime = Date.now();
+  timerInterval = setInterval(function() {
+    var sec = (Date.now() - startTime) / 1000;
+    el("timerVal").textContent = sec.toFixed(1);
+    el("potentialBadge").textContent = "Reward: +" + getSpaces(sec) + " Spaces";
+  }, 100);
+}
+
+function submitAns(correct, actor) {
+  clearInterval(timerInterval);
+  var sec = (Date.now() - startTime) / 1000;
+  var sp = correct ? getSpaces(sec) : 0;
+  state.positions[actor - 1] = (state.positions[actor - 1] || 0) + sp;
+  sendAll({ type: "RESULT", state: state, correct: correct, elapsed: sec, spaces: sp, who: actor });
+  showResult(correct, sec, sp, actor);
+}
+
+function showResult(correct, sec, sp, who) {
+  el("questionArea").classList.add("hidden");
+  el("feedbackArea").classList.remove("hidden");
+  renderBoard();
+
+  if (correct) {
+    el("feedbackTitle").textContent = "✅ VERIFIED — Player " + who + " (" + sec.toFixed(1) + "s)";
+    el("feedbackTitle").style.color = "#00e676";
+    el("movesEarned").textContent = "+" + sp + " SPACES";
+    el("feedbackSub").textContent = "Move Player " + who + " to Space #" + state.positions[who - 1];
+  } else {
+    el("feedbackTitle").textContent = "❌ WRONG — Player " + who + " (" + sec.toFixed(1) + "s)";
+    el("feedbackTitle").style.color = "#ff3d57";
+    el("movesEarned").textContent = "+0 SPACES";
+    el("feedbackSub").textContent = "Stay on Space #" + state.positions[who - 1];
+  }
+
+  if (passAndPlay || who === mySlot) {
+    el("nextTurnBtn").classList.remove("hidden");
+    el("nextTurnBtn").onclick = function() {
+      state.turn = (state.turn % state.playerCount) + 1;
+      state.qIndex += 1;
+      sendAll({ type: "STATE", state: state });
+      renderTurn();
+    };
+  } else {
+    el("nextTurnBtn").classList.add("hidden");
+  }
+}
+
+var s = document.createElement("script");
+s.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
+s.onload = function() { claimSlot(1); };
+s.onerror = function() { el("lobbyStatus").textContent = "Offline mode — tap Play on This Device below."; };
+document.body.appendChild(s);
+</script>
+</body>
+</html>
