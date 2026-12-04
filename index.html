@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CRYPTO & MONEY SPEED QUIZ</title>
   <style>
-    * { box-sizing: border-box; font-family: monospace, sans-serif; }
+    * { box-sizing: border-box; font-family: monospace, sans-serif; touch-action: manipulation; }
     body {
       margin: 0; padding: 16px; min-height: 100vh;
       background: #070b14; color: #e8f1ff;
       display: flex; justify-content: center; align-items: flex-start;
     }
     .app {
-      width: 100%; max-width: 560px;
+      width: 100%; max-width: 560px; position: relative; z-index: 1;
       background: #0e1628; border: 1px solid #00f0ff44;
       border-radius: 16px; padding: 20px;
     }
@@ -23,10 +23,12 @@
     button {
       width: 100%; padding: 13px; border-radius: 10px; border: 1px solid #00f0ff66;
       background: #0095ff; color: #04101c; font-size: 15px; font-weight: 800;
-      cursor: pointer; margin-top: 10px;
+      cursor: pointer; margin-top: 10px; position: relative; z-index: 2;
     }
-    button:disabled { opacity: 0.45; cursor: not-allowed; background: #1c2842; color: #8ca0c4; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; background: #1c2842; color: #8ca0c4; }
     button.alt { background: #131f38; color: #ffb800; border-color: #ffb80066; }
+    .count-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+    .count-btn { margin-top: 0; padding: 11px 4px; font-size: 14px; background: #131f38; color: #00f0ff; border-color: #00f0ff66; }
     .box {
       background: #131f38; border: 1px dashed #00f0ff55;
       border-radius: 12px; padding: 14px; margin-bottom: 12px;
@@ -65,13 +67,24 @@
   <div id="lobbyView">
     <div class="box">
       <div id="lobbyStatus" style="font-weight:700; font-size:13px; color:#00f0ff;">
-        Ready! Connecting online room...
+        Ready! Tap Play on This Device or open on 2–6 screens.
       </div>
       <div id="playerPills" style="margin-top:6px;"></div>
     </div>
 
-    <button id="startGameBtn" disabled>Launch Round (Need 2+ Players)</button>
-    <button id="localBtn" class="alt">Play on This Device (2–6 Players)</button>
+    <button id="startGameBtn" disabled>Waiting for 2nd Player (2–6 Needed)</button>
+    <button id="localBtn" class="alt" type="button">Play on This Device (2–6 Players)</button>
+
+    <div id="localCountBox" class="box hidden" style="margin-top:10px;">
+      <div style="font-size:12px; color:#ffb800; font-weight:700;">Select how many players:</div>
+      <div class="count-row">
+        <button type="button" class="count-btn" data-c="2">2P</button>
+        <button type="button" class="count-btn" data-c="3">3P</button>
+        <button type="button" class="count-btn" data-c="4">4P</button>
+        <button type="button" class="count-btn" data-c="5">5P</button>
+        <button type="button" class="count-btn" data-c="6">6P</button>
+      </div>
+    </div>
 
     <div class="rules">
       <strong>SPEED REWARDS:</strong><br>
@@ -97,7 +110,7 @@
       <div id="feedbackTitle" style="font-weight:700;"></div>
       <div class="big" id="movesEarned"></div>
       <div id="feedbackSub" style="font-size:13px; color:#8ca0c4;"></div>
-      <button id="nextTurnBtn" class="hidden">Next Player Turn →</button>
+      <button id="nextTurnBtn" class="hidden" type="button">Next Player Turn →</button>
     </div>
   </div>
 </div>
@@ -106,7 +119,6 @@
 var MIN_PLAYERS = 2;
 var MAX_PLAYERS = 6;
 
-// 50 unique questions (no repeats until deck is reshuffled after Q50)
 var QUESTIONS = [
   { q: "What flaw made pure Barter slow for everyday trade?", opts: ["Coins weighed too much", "Double coincidence of wants", "No QR scanners", "Bank server lag"], a: 1 },
   { q: "Which items acted as early commodity money in barter economies?", opts: ["Hardware wallets", "Grain, livestock & shells", "Credit cards", "Smart contracts"], a: 1 },
@@ -162,31 +174,28 @@ var QUESTIONS = [
 
 function el(id) { return document.getElementById(id); }
 
-var peer = null, mySlot = 1, passAndPlay = false, peersMap = {};
+var myClientId = "p_" + Math.random().toString(36).slice(2, 8);
+var knownPeers = {};
+knownPeers[myClientId] = true;
+var peer = null, conns = {}, passAndPlay = false;
 var state = { started: false, playerCount: 1, positions: [0], turn: 1, qIndex: 0, deck: [] };
 var startTime = 0, timerInterval = null;
+var chan = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("cq50_local_sync") : null;
 
 function buildShuffledDeck() {
   var arr = [];
   for (var i = 0; i < QUESTIONS.length; i++) arr.push(i);
   for (var j = arr.length - 1; j > 0; j--) {
     var r = Math.floor(Math.random() * (j + 1));
-    var tmp = arr[j];
-    arr[j] = arr[r];
-    arr[r] = tmp;
+    var t = arr[j]; arr[j] = arr[r]; arr[r] = t;
   }
   return arr;
 }
 
 function getCurrentQuestion() {
-  if (!state.deck || state.deck.length !== QUESTIONS.length) {
-    state.deck = buildShuffledDeck();
-  }
-  if (state.qIndex > 0 && state.qIndex % QUESTIONS.length === 0) {
-    state.deck = buildShuffledDeck();
-  }
-  var idx = state.deck[state.qIndex % QUESTIONS.length];
-  return QUESTIONS[idx];
+  if (!state.deck || state.deck.length !== QUESTIONS.length) state.deck = buildShuffledDeck();
+  if (state.qIndex > 0 && state.qIndex % QUESTIONS.length === 0) state.deck = buildShuffledDeck();
+  return QUESTIONS[state.deck[state.qIndex % QUESTIONS.length]];
 }
 
 function getSpaces(sec) {
@@ -196,26 +205,41 @@ function getSpaces(sec) {
   return 3;
 }
 
-function getPrefix() {
+function getRoomId() {
   var raw = (location.hostname + location.pathname).replace(/[^a-zA-Z0-9]/g, "");
-  return "cq50-" + (raw.slice(-10) || "board");
+  return "cq50room-" + (raw.slice(-12) || "default");
 }
 
-function slotId(s) { return getPrefix() + "-p" + s; }
+function getOrderedPlayers() { return Object.keys(knownPeers).sort(); }
 
-function sendAll(msg) {
-  for (var k in peersMap) {
-    if (peersMap[k] && peersMap[k].open) peersMap[k].send(msg);
+function getMyPlayerNumber() {
+  var idx = getOrderedPlayers().indexOf(myClientId);
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+function syncPlayerCountFromRoster() {
+  var count = Math.min(MAX_PLAYERS, Math.max(1, getOrderedPlayers().length));
+  state.playerCount = count;
+  while (state.positions.length < count) state.positions.push(0);
+  if (state.positions.length > count) state.positions = state.positions.slice(0, count);
+  updateLobby();
+}
+
+function broadcast(msg) {
+  if (chan) chan.postMessage(msg);
+  for (var k in conns) {
+    if (conns[k] && conns[k].open) conns[k].send(msg);
   }
 }
 
 function updateLobby() {
   var box = el("playerPills");
   box.innerHTML = "";
+  var myNum = getMyPlayerNumber();
   for (var i = 1; i <= state.playerCount; i++) {
     var sp = document.createElement("span");
     sp.className = "pill";
-    sp.textContent = "PLAYER " + i + (i === mySlot ? " (YOU)" : "");
+    sp.textContent = "PLAYER " + i + (i === myNum ? " (YOU)" : "");
     box.appendChild(sp);
   }
   var btn = el("startGameBtn");
@@ -224,16 +248,17 @@ function updateLobby() {
     btn.textContent = "Launch Round (" + state.playerCount + " Players)";
   } else {
     btn.disabled = true;
-    btn.textContent = "Launch Round (Need 2+ Players)";
+    btn.textContent = "Waiting for 2nd Player (2–6 Needed)";
   }
 }
 
-function onMsg(msg) {
-  if (msg.type === "JOIN") {
-    var n = Math.max(state.playerCount, msg.slot);
-    state.playerCount = n;
-    while (state.positions.length < n) state.positions.push(0);
-    updateLobby();
+function handleMsg(msg) {
+  if (!msg || !msg.type) return;
+  if (msg.type === "HELLO") {
+    if (Object.keys(knownPeers).length < MAX_PLAYERS || knownPeers[msg.clientId]) {
+      knownPeers[msg.clientId] = true;
+      syncPlayerCountFromRoster();
+    }
   } else if (msg.type === "STATE") {
     state = msg.state;
     updateLobby();
@@ -244,46 +269,171 @@ function onMsg(msg) {
   }
 }
 
-function wireConn(conn, rSlot) {
-  peersMap[rSlot] = conn;
-  conn.on("open", function() {
-    conn.send({ type: "JOIN", slot: mySlot });
-    if (state.started) conn.send({ type: "STATE", state: state });
-  });
-  conn.on("data", onMsg);
+if (chan) {
+  chan.onmessage = function(ev) {
+    if (ev.data && ev.data.clientId === myClientId && ev.data.type === "HELLO") return;
+    handleMsg(ev.data);
+  };
+  chan.postMessage({ type: "HELLO", clientId: myClientId });
 }
 
-function claimSlot(slot) {
-  if (slot > MAX_PLAYERS) {
-    el("lobbyStatus").textContent = "Room full (6 players max).";
-    return;
-  }
-  peer = new Peer(slotId(slot));
-  peer.on("open", function() {
-    mySlot = slot;
-    state.playerCount = Math.max(state.playerCount, slot);
-    while (state.positions.length < state.playerCount) state.positions.push(0);
-    el("lobbyStatus").innerHTML = "Online as <b>Player " + mySlot + "</b> · Share QR for up to 6 players";
-    updateLobby();
-    for (var s = 1; s < slot; s++) wireConn(peer.connect(slotId(s)), s);
+function attachPeerConn(c) {
+  if (!c) return;
+  conns[c.peer] = c;
+  c.on("open", function() {
+    c.send({ type: "HELLO", clientId: myClientId });
+    if (state.started) c.send({ type: "STATE", state: state });
   });
-  peer.on("connection", function(conn) {
-    var inc = parseInt((conn.peer || "").split("-p").pop(), 10) || (state.playerCount + 1);
-    if (state.playerCount < MAX_PLAYERS) {
-      state.playerCount = Math.max(state.playerCount, inc);
-      while (state.positions.length < state.playerCount) state.positions.push(0);
-    }
-    wireConn(conn, inc);
-    updateLobby();
-  });
-  peer.on("error", function(err) {
-    if (err && err.type === "unavailable-id") claimSlot(slot + 1);
-    else el("lobbyStatus").textContent = "Online sync blocked — use Local button below.";
-  });
+  c.on("data", handleMsg);
+}
+
+function initPeerSync() {
+  if (typeof Peer === "undefined") return;
+  try {
+    peer = new Peer();
+    peer.on("open", function() {
+      var hubConn = peer.connect(getRoomId());
+      attachPeerConn(hubConn);
+      if (hubConn && hubConn.on) hubConn.on("error", function() {});
+    });
+    peer.on("connection", attachPeerConn);
+    peer.on("error", function() {});
+  } catch (e) {}
+}
+
+function startLocalWithCount(safeCount) {
+  passAndPlay = true;
+  state = { started: true, playerCount: safeCount, positions: [], turn: 1, qIndex: 0, deck: buildShuffledDeck() };
+  for (var i = 0; i < safeCount; i++) state.positions.push(0);
+  enterGame();
+  renderTurn();
 }
 
 el("startGameBtn").onclick = function() {
   if (state.playerCount < MIN_PLAYERS) return;
-  state.started = true; state.turn = 1; state.qIndex = 0;
+  state.started = true;
+  state.turn = 1;
+  state.qIndex = 0;
   state.deck = buildShuffledDeck();
-  state.positions
+  state.positions = [];
+  for (var i = 0; i < state.playerCount; i++) state.positions.push(0);
+  broadcast({ type: "STATE", state: state });
+  enterGame();
+  renderTurn();
+};
+
+el("localBtn").onclick = function() {
+  el("localCountBox").classList.toggle("hidden");
+};
+
+var countButtons = document.querySelectorAll(".count-btn");
+for (var b = 0; b < countButtons.length; b++) {
+  countButtons[b].onclick = function() {
+    var chosen = parseInt(this.getAttribute("data-c"), 10);
+    startLocalWithCount(Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, chosen || 2)));
+  };
+}
+
+function enterGame() {
+  el("lobbyView").classList.add("hidden");
+  el("gameView").classList.remove("hidden");
+}
+
+function renderBoard() {
+  var sb = el("scoreboard");
+  sb.innerHTML = "";
+  for (var i = 1; i <= state.playerCount; i++) {
+    var d = document.createElement("div");
+    d.className = "pcard" + (state.turn === i ? " active" : "");
+    d.innerHTML = "<div><b>PLAYER " + i + "</b></div><div class='pos'>SPACE " + (state.positions[i - 1] || 0) + "</div>";
+    sb.appendChild(d);
+  }
+}
+
+function renderTurn() {
+  clearInterval(timerInterval);
+  renderBoard();
+  el("feedbackArea").classList.add("hidden");
+  var myNum = getMyPlayerNumber();
+  var actor = passAndPlay ? state.turn : myNum;
+  var mine = passAndPlay || (state.turn === myNum);
+
+  el("turnBanner").textContent = mine
+    ? "⚡ PLAYER " + state.turn + " TURN — ANSWER FAST"
+    : "⏳ WAITING FOR PLAYER " + state.turn + "...";
+
+  if (!mine) { el("questionArea").classList.add("hidden"); return; }
+
+  el("questionArea").classList.remove("hidden");
+  var item = getCurrentQuestion();
+  var qNum = (state.qIndex % QUESTIONS.length) + 1;
+  el("qText").textContent = "[#" + qNum + "/50] " + item.q;
+  var list = el("optionsList");
+  list.innerHTML = "";
+
+  item.opts.forEach(function(opt, idx) {
+    var b = document.createElement("button");
+    b.className = "opt";
+    b.type = "button";
+    b.textContent = opt;
+    b.onclick = function() { submitAns(idx === item.a, actor); };
+    list.appendChild(b);
+  });
+
+  startTime = Date.now();
+  timerInterval = setInterval(function() {
+    var sec = (Date.now() - startTime) / 1000;
+    el("timerVal").textContent = sec.toFixed(1);
+    el("potentialBadge").textContent = "Reward: +" + getSpaces(sec) + " Spaces";
+  }, 100);
+}
+
+function submitAns(correct, actor) {
+  clearInterval(timerInterval);
+  var sec = (Date.now() - startTime) / 1000;
+  var sp = correct ? getSpaces(sec) : 0;
+  state.positions[actor - 1] = (state.positions[actor - 1] || 0) + sp;
+  broadcast({ type: "RESULT", state: state, correct: correct, elapsed: sec, spaces: sp, who: actor });
+  showResult(correct, sec, sp, actor);
+}
+
+function showResult(correct, sec, sp, who) {
+  el("questionArea").classList.add("hidden");
+  el("feedbackArea").classList.remove("hidden");
+  renderBoard();
+
+  if (correct) {
+    el("feedbackTitle").textContent = "✅ VERIFIED — Player " + who + " (" + sec.toFixed(1) + "s)";
+    el("feedbackTitle").style.color = "#00e676";
+    el("movesEarned").textContent = "+" + sp + " SPACES";
+    el("feedbackSub").textContent = "Move Player " + who + " to Space #" + state.positions[who - 1];
+  } else {
+    el("feedbackTitle").textContent = "❌ WRONG — Player " + who + " (" + sec.toFixed(1) + "s)";
+    el("feedbackTitle").style.color = "#ff3d57";
+    el("movesEarned").textContent = "+0 SPACES";
+    el("feedbackSub").textContent = "Stay on Space #" + state.positions[who - 1];
+  }
+
+  var myNum = getMyPlayerNumber();
+  if (passAndPlay || who === myNum) {
+    el("nextTurnBtn").classList.remove("hidden");
+    el("nextTurnBtn").onclick = function() {
+      state.turn = (state.turn % state.playerCount) + 1;
+      state.qIndex += 1;
+      broadcast({ type: "STATE", state: state });
+      renderTurn();
+    };
+  } else {
+    el("nextTurnBtn").classList.add("hidden");
+  }
+}
+
+syncPlayerCountFromRoster();
+
+var s = document.createElement("script");
+s.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
+s.onload = initPeerSync;
+document.body.appendChild(s);
+</script>
+</body>
+</html>
